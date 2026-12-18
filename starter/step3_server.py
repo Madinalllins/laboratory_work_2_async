@@ -40,15 +40,18 @@ CLIENTS = [
 
 def handle_request(client: str, duration: float) -> None:
     log(f"{client}: запрос принят")
+    # Имитируем ожидание базы. Весь поток ждёт вместе с клиентом.
     time.sleep(duration)
     log(f"{client}: ответ отправлен")
 
 
 def main() -> None:
+    # До carol очередь дойдёт через 0,5 + 5 с. Ответ она получит на 6-й секунде.
     for client, duration in CLIENTS:
         handle_request(client, duration)
 
 
 if __name__ == "__main__":
+    # Складываем все пять задержек и получаем около 7 с.
     with print_time():
         main()

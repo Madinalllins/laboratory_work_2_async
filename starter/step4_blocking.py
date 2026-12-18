@@ -42,7 +42,9 @@ CLIENTS = [
 def heavy_compute() -> int:
     """Синхронные тяжёлые вычисления, 1-3 секунды."""
     h = 0
+    # Здесь процессор занят вычислениями. Внутри цикла нет await.
     for i in range(30_000_000):
+        # Маска оставляет младшие 32 бита, чтобы число не росло бесконечно.
         h = (h * 31 + i) & 0xFFFFFFFF
     return h
 
@@ -57,16 +59,21 @@ async def handle_request(
 ) -> None:
     log(f"{client}: запрос принят")
 
+    # Обычные клиенты ждут базу. Для тяжёлых вместо паузы выполняем расчёт.
     if client not in heavy_clients:
         await asyncio.sleep(duration)
     elif mode == "blocked":
+        # Расчёт занимает поток цикла событий. Даже готовые ответы задерживаются.
         heavy_compute()
     elif mode == "thread":
+        # Расчёт идёт в другом потоке. Цикл событий может обслуживать клиентов.
         await asyncio.to_thread(heavy_compute)
     elif mode == "process":
         if pool is None:
             raise ValueError("Для режима process нужен ProcessPoolExecutor")
+        # Получаем текущий цикл событий, чтобы передать работу пулу процессов.
         loop = asyncio.get_running_loop()
+        # Передаём функцию без скобок, чтобы её вызвал рабочий процесс.
         await loop.run_in_executor(pool, heavy_compute)
     else:
         raise ValueError(f"Неизвестный режим: {mode}")
@@ -79,6 +86,7 @@ async def serve(
     heavy_clients: set[str],
     pool: ProcessPoolExecutor | None = None,
 ) -> None:
+    # Планируем все запросы вместе и ждём завершения последнего.
     await asyncio.gather(
         *(
             handle_request(
@@ -100,12 +108,14 @@ async def main(
     selected_heavy_clients = {"bob"} if heavy_clients is None else heavy_clients
 
     if mode == "process":
+        # Отдельные процессы могут считать на разных ядрах. При выходе пул закроется.
         with ProcessPoolExecutor() as pool:
             await serve(mode, selected_heavy_clients, pool)
     else:
         await serve(mode, selected_heavy_clients)
 
 
+# При импорте в дочернем процессе запускать программу повторно нельзя.
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
         description="Показать блокировку event loop и способы вынести вычисления."
@@ -121,10 +131,12 @@ if __name__ == "__main__":
         default="bob",
         help="список клиентов с тяжёлыми вычислениями через запятую (по умолчанию: bob)",
     )
+    # Пример для сравнения режимов — --mode process --heavy bob,dave,eve
     args = parser.parse_args()
 
     known_clients = {client for client, _ in CLIENTS}
     heavy_clients = {name.strip() for name in args.heavy.split(",") if name.strip()}
+    # Разность множеств оставляет имена, которых нет в CLIENTS.
     unknown_clients = heavy_clients - known_clients
     if unknown_clients:
         parser.error(f"неизвестные клиенты: {', '.join(sorted(unknown_clients))}")

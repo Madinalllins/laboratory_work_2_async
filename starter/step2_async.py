@@ -7,6 +7,7 @@ from timer import print_time
 
 async def work(n: int) -> None:
     print(f"start {n}")
+    # Пока эта задача ждёт, остальные успевают вывести start.
     await asyncio.sleep(1)
     print(f"done {n}")
 
@@ -14,12 +15,15 @@ async def work(n: int) -> None:
 async def main() -> None:
     coroutines = []
     for n in range(1, 11):
+        # Вызов work(n) создаёт корутину. Её тело пока не выполняется.
         coroutines.append(work(n))
 
     # gather планирует корутины и ждёт завершения всех десяти.
+    # Звёздочка распаковывает список. Паузы идут одновременно, итого около 1 с.
     await asyncio.gather(*coroutines)
 
 
 if __name__ == "__main__":
     with print_time():
+        # Запускаем цикл событий для main и всех её задач.
         asyncio.run(main())
